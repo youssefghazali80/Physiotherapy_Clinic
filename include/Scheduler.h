@@ -31,7 +31,7 @@ enum class ResourceType{ ELECTRO, ULTRASOUND, GYM };
 class Scheduler {
 public:
     // Constructor initializes resource pools and sets the patient data file path
-    Scheduler(const std::string& patientDataFile,ProgramMode mode);
+    Scheduler(const std::string& patientDataFile, ProgramMode mode, const std::string& outputFile = "outputfile.txt");
 
     // Loads all the data from the 
     void loadData(const std::string& patientDataFile);
@@ -70,6 +70,7 @@ public:
 private:
     int currentTime;
     std::string patientDataFile;
+    std::string outputFile;
     int pCancel;   // Percentage to cancel the appointment.
     int presc;     // Percentage to resschedule the appointment.
     UI interface;   //

@@ -1,0 +1,7 @@
+/build/
+/physiotherapy_sim
+/physiotherapy_sim.exe
+/output
+/outputfile.txt
+*.o
+*.obj

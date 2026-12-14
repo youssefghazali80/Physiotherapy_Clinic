@@ -16,7 +16,6 @@
 #include "ArrayStack.h"
 #include "EU_WaitList.h"
 #include "X_WaitList.h"
-#include "UI.h"
 #include "AllQueue.h"
 
 
@@ -62,7 +61,7 @@ class UI {
     // Then print the finished list
     void printFinishedList(ArrayStack <Patient *> *finishedPatients);
 
-    //wait for any key pressed
+    // Wait for Enter before continuing.
     void waitForAnyKey();
     
 
