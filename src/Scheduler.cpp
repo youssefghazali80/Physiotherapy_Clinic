@@ -16,8 +16,8 @@
 
 using namespace std;
 
-Scheduler::Scheduler(const std::string& patientDataFile,ProgramMode mode)
-    : currentTime(0), patientDataFile(patientDataFile),interface(mode) {
+Scheduler::Scheduler(const std::string& patientDataFile, ProgramMode mode, const std::string& outputFile)
+    : currentTime(0), patientDataFile(patientDataFile), outputFile(outputFile), interface(mode) {
         // Load the Data from the input file.
         loadData(patientDataFile);
 
@@ -25,99 +25,85 @@ Scheduler::Scheduler(const std::string& patientDataFile,ProgramMode mode)
 }
 
 void Scheduler::loadData(const string& input_file) {
-
-    
     std::ifstream inFile(input_file);
-    std::string line ;
-    int E_num,U_num,X_num;   // Number of Electro, Ultrasound, Gym Resources.
-    // The first line has the number of resources that the hospital has.
-    if(std::getline (inFile,line))
-    {
-        std::istringstream line1(line);
-        line1 >> E_num >> U_num  >> X_num;
-        // Create the Electro and the UltraSound resources
-        createElectroResources(E_num);
-        createUltraSoundResources(U_num);
+    if (!inFile) throw std::runtime_error("Cannot open input file: " + input_file);
+    std::string line;
+    auto readLine = [&](const std::string& label) {
+        if (!std::getline(inFile, line))
+            throw std::runtime_error("Missing " + label);
+        return std::istringstream(line);
+    };
+    auto requireEnd = [](std::istringstream& stream, const std::string& label) {
+        std::string extra;
+        if (stream >> extra) throw std::runtime_error("Unexpected data in " + label);
+    };
 
-    }
-    // The second line contains the capacity of the gym rooms
-    if (std::getline(inFile,line))
-    {
-        std::istringstream line2(line);
+    int E_num, U_num, X_num;
+    auto resources = readLine("resource counts");
+    if (!(resources >> E_num >> U_num >> X_num) || E_num < 0 || U_num < 0 || X_num < 0)
+        throw std::runtime_error("Invalid resource counts");
+    requireEnd(resources, "resource counts");
+
+    auto rooms = readLine("gym capacities");
+    for (int i = 0; i < X_num; ++i) {
         int capacity;
-        for (int i =1; i<= X_num;i++){
-            line2 >> capacity;
-            createGymRooms(capacity);
-
-        }
-
+        if (!(rooms >> capacity) || capacity <= 0)
+            throw std::runtime_error("Invalid gym capacity");
+        createGymRooms(capacity);
     }
-    // The third line has the percentage of the cancelling and rescheduling
-    if (std::getline(inFile,line)){
-        std::istringstream line3(line);
-        line3 >> pCancel >> presc;
-    }
-    // The fourth line has the number of patients
-    int patientsNum;  // Number of all the patients.
-    if (std::getline(inFile,line)){
-        std::istringstream line4(line);
-        line4 >> patientsNum ;
-    }
-    for (int i=1; i <= patientsNum ;i++){
-        if (std::getline(inFile,line)){
-        std::istringstream patient_line(line);
-        char type ; 
-        int PT ,VT,Treatment_num;
-        PatientType t ;
-        // Assign the type of the patient, Appointment type, And Arrival Time.
-        patient_line >> type >> PT >> VT >> Treatment_num;
-        // Check the type of the patient and assign it.
-        if (type == 'N'){
-            t = NORMAL;
-        }
-        else{
-            t = RECOVERING;
-        }
-        /* Create two arrays on the heap to save the type of treatments needed and pass it to 
-           to the Patient Constructor.
-        */
+    requireEnd(rooms, "gym capacities");
+    createElectroResources(E_num);
+    createUltraSoundResources(U_num);
 
-        TreatmentType* treatment  = new TreatmentType[Treatment_num];
-        int * durations = new int [Treatment_num];
-        for (int j =1; j <=Treatment_num ; j++){
+    auto probabilities = readLine("event probabilities");
+    if (!(probabilities >> pCancel >> presc) || pCancel < 0 || pCancel > 100
+        || presc < 0 || presc > 100)
+        throw std::runtime_error("Probabilities must be integers between 0 and 100");
+    requireEnd(probabilities, "event probabilities");
 
-            char treatment_type;
-            patient_line >> treatment_type ; 
-            // Assign the treatment type according to the input character.
-            switch (treatment_type){
-                case 'E':
-                    treatment[j-1]= E_THERAPY;
-                    break;
-                case 'U':
-                    treatment[j-1]= U_THERAPY;
-                    break;
-                case 'X':
-                    treatment[j-1]= X_THERAPY;
-                    break;
-                default:
-                    break;       
+    auto count = readLine("patient count");
+    int patientsNum;
+    if (!(count >> patientsNum) || patientsNum < 1 || patientsNum > 1000)
+        throw std::runtime_error("Patient count must be between 1 and 1000");
+    requireEnd(count, "patient count");
+
+    int lastArrival = 0;
+    for (int i = 1; i <= patientsNum; ++i) {
+        const std::string label = "patient " + std::to_string(i);
+        auto record = readLine(label);
+        char type;
+        int PT, VT, count;
+        if (!(record >> type >> PT >> VT >> count)
+            || (type != 'N' && type != 'R') || PT < 1 || VT < 1
+            || VT < lastArrival || count < 1 || count > 3)
+            throw std::runtime_error("Invalid " + label + " (check type, times, arrival order and treatment count)");
+        lastArrival = VT;
+        TreatmentType treatment[3];
+        int durations[3];
+        bool seenE = false, seenU = false, seenX = false;
+        for (int j = 0; j < count; ++j) {
+            char kind;
+            if (!(record >> kind >> durations[j]) || durations[j] <= 0)
+                throw std::runtime_error("Invalid treatment duration or missing treatment in " + label);
+            if (kind == 'E' && !seenE && E_num > 0) {
+                treatment[j] = E_THERAPY;
+                seenE = true;
+            } else if (kind == 'U' && !seenU && U_num > 0) {
+                treatment[j] = U_THERAPY;
+                seenU = true;
+            } else if (kind == 'X' && !seenX && X_num > 0) {
+                treatment[j] = X_THERAPY;
+                seenX = true;
+            } else {
+                throw std::runtime_error("Invalid, repeated or unavailable treatment in " + label);
             }
-            // Assign the duartion of the treatment to pass it to the constructor of the patient.
-            patient_line >> durations[j-1]; 
-            
-
         }
-        // Construct The Patient from the extracted input data.
-        allPatients.enqueue(new Patient(i,t,PT,VT,treatment,durations,Treatment_num));
-
-         
+        requireEnd(record, label);
+        allPatients.enqueue(new Patient(i, type == 'N' ? NORMAL : RECOVERING, PT, VT,
+                                        treatment, durations, count));
     }
-        
-    }
-
-
-
- 
+    std::string extra;
+    if (inFile >> extra) throw std::runtime_error("Extra records after declared patient count");
 }
 
 void Scheduler::processNewArrivals() 
@@ -535,11 +521,10 @@ void Scheduler :: moveToEarly(Patient * patient)
     // Generate the output file.
 void Scheduler :: generateOutputFile(){
 
-    std::ofstream outFile("outputfile.txt");
+    std::ofstream outFile(outputFile);
 
     if (!outFile.is_open()) {
-        std::cerr << "Error: Could not open file " << "outputfile.txt" << " for writing.\n";
-        return;
+        throw std::runtime_error("Cannot open report for writing: " + outputFile);
     }
 
     int totalPatients = finishedPatients.size();
@@ -620,6 +605,7 @@ void Scheduler :: generateOutputFile(){
             << (lateCount ? (double)latePenaltySum / lateCount : 0) << " timestep(s)\n";
 
     outFile.close();
+    if (!outFile) throw std::runtime_error("Failed to write report: " + outputFile);
 
 
 

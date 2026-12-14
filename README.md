@@ -1,131 +1,67 @@
-# Physiotherapy_Clinic
-Physiotherapy Center Simulation – Project Description
-🎯 Objective
-The goal is to develop a system that simulates a physiotherapy center, managing:
+# Physiotherapy Clinic Scheduling Simulator
 
-Patient appointments and arrivals,
+A C++ discrete-time simulation of a physiotherapy clinic. The project explores custom queues, priority queues and stacks to manage patient arrivals, waiting lists, concurrent treatment resources and completion statistics. It is an educational data structures project, not clinical scheduling software.
 
-Therapist treatment scheduling,
+## Build and run
 
-Treatment resource usage and availability.
+Requires a C++17 compiler and, optionally, CMake 3.16+.
 
-This system must reflect real-world constraints using appropriate data structures and efficient algorithms to simulate the dynamic interaction between patients, treatments, and resources over discrete timesteps.
+```bash
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+./build/physiotherapy_sim --input input_files/patients1.txt --output build/report.txt --silent
+```
 
-⏱ Simulation Time (Timestep-Based)
-The simulation runs on discrete timesteps starting from 1. At each timestep, the system:
+With GCC on Linux or macOS, you can also build directly:
 
-Processes patient arrivals,
+```bash
+mkdir -p build
+g++ -std=c++17 -Iinclude src/*.cpp -o build/physiotherapy_sim
+./build/physiotherapy_sim --input input_files/patients1.txt --output build/report.txt --silent
+```
 
-Manages treatment assignments,
+For multi-configuration CMake generators, select a configuration (e.g. `--config Release` and `ctest -C Release`) and use the executable under that configuration's directory.
 
-Updates statuses of patients and resources,
+Run from the repository root. Without options, the program uses `input_files/patients1.txt`, writes `outputfile.txt`, and runs silently. Use `--interactive` to inspect queues each timestep (press Enter to continue), or `--help` for options. Use a distinct output path; the report overwrites an existing file at that path.
 
-Tracks statistics.
+## Repository layout
 
-🧑‍⚕️ Main Entities
-👥 Patients
-Each patient record includes:
+| Path | Purpose |
+| --- | --- |
+| `src/` | Scheduler, patients, resources, queues and console interface implementations |
+| `include/` | Headers and data structure templates |
+| `input_files/` | Six small sample inputs and the original 500-patient workload |
+| `sample_outputs/` | Original example reports, not exact regression expectations |
+| `CMakeLists.txt` | Portable build target and sample smoke test |
 
-ID (PID),
+## Simulation model
 
-Type: Normal (N) or Recovering (R),
+At each timestep, patients arrive, early or late patients enter the waiting queues when eligible, completed treatments release resources, probabilistic cancellation/rescheduling events occur, and available resources are assigned. Normal (N) patients require their specified treatment order; recovering (R) patients may use an alternative order based on availability and waiting lists. Treatments are electrotherapy (E), ultrasound (U) and exercise therapy (X, using a gym room with capacity).
 
-Appointment Time (PT),
+## Input format
 
-Arrival Time (VT),
+Example, from `input_files/patients1.txt`:
 
-Required Treatments (max 3),
+```text
+3 1 2
+10 5
+10 30
+4
+N 30 25 3 E 5 U 12 X 10
+R 30 35 3 U 6 E 5 X 10
+R 50 40 1 X 5
+N 40 40 2 X 15 U 10
+```
 
-Status: IDLE, EARLY, LATE, WAIT, SERV, or FINISHED.
+1. Number of E devices, U devices and X rooms.
+2. One positive capacity per X room (blank line if there are no X rooms).
+3. Cancellation and rescheduling probability parameters (integers 0–100).
+4. Number of patients (1–1000, limited by the current finished-patient stack).
+5. Each patient: `type PT VT treatment_count treatment duration ...`. PT is the appointment timestep; VT is the arrival timestep. IDs are assigned automatically in file order. Records must be sorted by nondecreasing VT, times and durations must be positive, and each required therapy must be unique and have an available resource type.
 
-Patient Types:
-Normal Patient (N): Must follow the treatment order as given.
+## Output and limitations
 
-Recovering Patient (R): Can undergo treatments in any order based on resource availability and queue latency.
+The report records patient ID, type, appointment/arrival/finish times, waiting and treatment times, cancellation and rescheduling flags, plus aggregates. The simulator uses random events, so outputs may differ between runs when event probabilities are nonzero. The included historical reports are examples, not golden test files. The smoke test checks that a small run completes; it does not establish scheduling optimality or clinical correctness.
 
-💆 Treatments
-Three treatment types:
-
-Electrotherapy (E) → requires an electro device.
-
-Ultrasound Therapy (U) → requires an ultrasound device.
-
-Exercise Therapy (X) → requires a gym room with defined capacity.
-
-🏗 System Components
-📄 Lists
-The system manages multiple patient lists:
-
-ALL Patients (from input),
-
-Early Arrivals, Late Arrivals,
-
-Waiting Lists (E, U, X),
-
-In-Treatment List,
-
-Finished Patients.
-
-And several Resource Lists:
-
-Available E-Devices, U-Devices, X-Rooms.
-
-📋 Rules
-A patient cannot receive the same treatment type twice.
-
-Early patients are moved to the waiting list when their appointment time arrives.
-
-Late patients must wait a penalty time before joining waiting lists.
-
-Waiting lists are sorted by appointment time.
-
-Room capacity must be respected when assigning X-treatments.
-
-Cancellations and rescheduling are probabilistic and based on input parameters.
-
-🔄 Special Events
-Cancellation: Patients in the X-waiting list (with X as last treatment) may cancel and leave based on a probability.
-
-Rescheduling: Early patients may request a later PT with a random new value (must be > current PT), also based on a probability.
-
-🛠 Core Simulation Functions
-At each timestep:
-
-Move patients from the ALL list to Early/Late/Waiting based on VT.
-
-Assign patients to available resources when ready.
-
-Move patients from treatment to the next required step or finish list.
-
-Handle cancellation and rescheduling events randomly based on provided probabilities.
-
-Print or save the status of the system (interactive or silent mode).
-
-📥 Input File Format
-Numbers of devices and rooms.
-
-Room capacities.
-
-Probabilities for cancellation and rescheduling.
-
-Patient data lines (ID, type, PT, VT, treatments with durations).
-
-📤 Output File Format
-For each patient:
-
-ID, Type, PT, VT, Finish Time (FT), Waiting Time (WT), Treatment Time (TT),
-
-Whether they cancelled/rescheduled.
-
-At the end, output system-wide statistics:
-
-Total timesteps,
-
-Average WT/TT,
-
-Percentages for early/late patients, accepted cancels/reschedules.
-
-🖥 Program Modes
-Interactive Mode: User can view system status step-by-step.
-
-Silent Mode: Simulation runs in the background and only generates output files.
+The original scheduling rules and custom data structure implementations have been retained. No license was provided with the original project.
